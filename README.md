@@ -1,161 +1,200 @@
-# Security Review — فعالیت فصل ۶
+# Security Review — Task Manager API
 
-> **درس:** مباحث ویژه  
-> **پروژه مبنا:** Task Manager API  
-> **فناوری پروژه:** Node.js، Express و Docker  
-> **موضوع:** بررسی امنیت نرم‌افزار (Security Review)
-
----
-
-## مقدمه
-
-هدف این فعالیت، بررسی امنیت API مدیریت وظایف و شناسایی نقاطی است که در صورت کنترل نشدن می‌توانند باعث دسترسی غیرمجاز، افشای اطلاعات یا اختلال در سرویس شوند.
-
-در این گزارش سه سطح دسترسی **Member**، **Manager** و **Admin** تعریف می‌شود، Endpointهای حساس بررسی می‌شوند و پنج ریسک امنیتی به همراه راهکارهای پیشنهادی ارائه می‌گردد.
-
-> **توجه درباره وضعیت پیاده‌سازی:** این سند سیاست امنیتی پیشنهادی برای پروژه است. احراز هویت و RBAC در نسخه فعلی به‌عنوان قابلیت پیاده‌سازی‌شده تأیید نشده‌اند؛ بنابراین موارد مربوط به این دو بخش پیشنهادهای امن‌سازی هستند، نه ادعای وجود قابلیت در کد.
+> **Course:** مباحث ویژه  
+> **Activity:** Chapter 6 — Security Review  
+> **Project:** Task Manager API (Activities 3 & 4)  
+> **Technology:** Node.js · Express · Docker  
+> **Document Type:** Security Assessment & Recommended Controls
 
 ---
 
-## ۱. ماتریس کنترل دسترسی مبتنی بر نقش (RBAC Matrix)
+## Executive Summary
 
-مدل دسترسی بر اساس اصل **کمترین سطح دسترسی (Principle of Least Privilege)** طراحی شده است. هر کاربر فقط باید مجوزهایی را داشته باشد که برای انجام وظایف خود نیاز دارد.
+This document reviews the security requirements of the Task Manager API. It defines a role-based access control model for **Member**, **Manager**, and **Admin**, identifies sensitive API operations, and describes five security risks with practical mitigations.
 
-| عملیات | Admin | Manager | Member | توضیحات کنترلی |
-|---|:---:|:---:|:---:|---|
-| مشاهده تمام کاربران | ✅ | 🟡 | ❌ | Manager فقط کاربران محدوده مدیریتی خود را ببیند |
-| مشاهده پروفایل شخصی | ✅ | ✅ | ✅ | هر کاربر به پروفایل خودش دسترسی دارد |
-| ایجاد کاربر | ✅ | 🟡 | ❌ | ایجاد کاربر توسط Manager فقط در محدوده مجاز |
-| ویرایش پروفایل شخصی | ✅ | ✅ | ✅ | تغییر اطلاعات حساس باید کنترل شود |
-| حذف حساب کاربری | ✅ | 🟡 | ❌ | Manager فقط در صورت داشتن مجوز مشخص |
-| مشاهده تمام وظایف | ✅ | 🟡 | ❌ | Member فقط وظایف مجاز خود را مشاهده کند |
-| ایجاد وظیفه | ✅ | ✅ | ✅ | مالک یا ایجادکننده وظیفه باید سمت سرور تعیین شود |
-| ویرایش وظیفه | ✅ | 🟡 | 🟡 | Manager در محدوده تیم؛ Member فقط وظیفه مجاز خودش |
-| حذف وظیفه | ✅ | 🟡 | 🟡 | بررسی مالکیت و محدوده مدیریتی الزامی است |
-| تغییر نقش کاربران | ✅ | ❌ | ❌ | فقط Admin مجاز است |
+The recommendations are intended for the next secured version of the API. They must not be interpreted as proof that authentication, authorization, or every listed route is already implemented.
 
-**راهنما:** ✅ مجاز / 🟡 مجاز با محدودیت / ❌ غیرمجاز
+### Assessment Scope
 
-تمام بررسی‌های مجوز باید در سمت سرور انجام شوند. مخفی کردن دکمه‌ها در رابط کاربری به‌تنهایی کنترل دسترسی محسوب نمی‌شود.
+- Role and permission design (RBAC)
+- Sensitive user and task operations
+- Authentication and authorization risks
+- Input validation and data protection
+- Service availability and data persistence
 
----
+### Key Findings
 
-## ۲. ممیزی Endpointهای حساس (Sensitive Endpoints Audit)
-
-Endpointهای زیر بر اساس منابع Users و Tasks پروژه دسته‌بندی شده‌اند. سطح دسترسی ذکرشده، سیاست پیشنهادی برای نسخه امن‌شده API است.
-
-| Endpoint | سطح ریسک | تهدید احتمالی | کنترل امنیتی پیشنهادی |
-|---|:---:|---|---|
-| `GET /api/users` | 🔴 بالا | افشای اطلاعات کاربران | محدودسازی به Manager/Admin و حذف فیلدهای حساس از پاسخ |
-| `GET /api/users/:id` | 🟠 متوسط | دسترسی به پروفایل کاربر دیگر | بررسی مالکیت یا مجوز مدیریتی |
-| `POST /api/users` | 🟠 متوسط | ایجاد حساب‌های جعلی یا سوءاستفاده از ثبت‌نام | اعتبارسنجی ورودی و محدودیت نرخ درخواست |
-| `PUT/PATCH /api/users/:id` | 🔴 بالا | تغییر غیرمجاز اطلاعات یا نقش کاربر | کنترل مالکیت، فهرست مجاز فیلدها و جلوگیری از تغییر Role توسط Member |
-| `DELETE /api/users/:id` | 🔴 بالا | حذف غیرمجاز حساب | محدودسازی به Admin و ثبت رویداد مدیریتی |
-| `GET /api/users/:id/tasks` | 🟠 متوسط | مشاهده وظایف متعلق به دیگران | بررسی مالکیت User و محدوده Manager |
-| `GET /api/tasks` | 🟠 متوسط | مشاهده اطلاعات وظایف دیگران | فیلتر سمت سرور بر اساس نقش و مالکیت |
-| `GET /api/tasks/:id` | 🟠 متوسط | دسترسی غیرمجاز به یک وظیفه | بررسی مالکیت یا مجوز مدیریتی |
-| `POST /api/tasks` | 🟠 متوسط | ثبت وظیفه با مالک جعلی | تعیین مالک از هویت احراز‌شده، نه ورودی قابل‌اعتماد کاربر |
-| `PUT/PATCH /api/tasks/:id` | 🔴 بالا | تغییر وظیفه متعلق به دیگران | کنترل مالکیت و اعتبارسنجی فیلدهای قابل تغییر |
-| `DELETE /api/tasks/:id` | 🔴 بالا | حذف غیرمجاز وظایف | بررسی مجوز، مالکیت و ثبت رویداد حذف |
-
-### نکات امنیتی Endpointها
-
-1. درخواست به Endpointهای محافظت‌شده باید پیش از اجرای منطق اصلی، احراز هویت شود.
-2. شناسه معتبر به معنی مجاز بودن دسترسی نیست؛ مالکیت منبع نیز باید بررسی شود.
-3. فیلدهایی مانند `role`، شناسه مالک و سطح دسترسی نباید بدون کنترل از ورودی کاربر پذیرفته شوند.
-4. برای عملیات حذف و تغییر اطلاعات حساس، ثبت رویدادهای امنیتی توصیه می‌شود.
-5. پاسخ API نباید رمز عبور، توکن محرمانه یا اطلاعات داخلی غیرضروری را برگرداند.
-
----
-
-## ۳. ریسک‌های امنیتی و راهکارهای فنی مقابله (Security Risks & Mitigations)
-
-### Risk 1 — احراز هویت و دسترسی غیرمجاز (Missing Authentication / Unauthorized Access)
-
-**شرح ریسک:** اگر API هویت درخواست‌کننده را بررسی نکند، افراد غیرمجاز ممکن است بتوانند اطلاعات کاربران و وظایف را مشاهده یا تغییر دهند.
-
-**راهکار فنی:**
-- پیاده‌سازی فرآیند ثبت‌نام و ورود امن.
-- استفاده از Session امن یا Access Token معتبر مانند JWT.
-- بررسی اعتبار هویت در Middleware پیش از ورود به Endpointهای محافظت‌شده.
-- استفاده از HTTPS در محیط عملیاتی.
-- رد درخواست‌هایی که اعتبارنامه معتبر ندارند.
-
-### Risk 2 — دسترسی به اطلاعات سایر کاربران (IDOR / Broken Object Level Authorization)
-
-**شرح ریسک:** ممکن است کاربر با تغییر شناسه یک User یا Task در مسیر درخواست، به اطلاعاتی دسترسی پیدا کند که متعلق به او نیست.
-
-**راهکار فنی:**
-- بررسی مالکیت هر منبع در سمت سرور.
-- محدود کردن فهرست وظایف Member به وظایف مجاز خودش.
-- بررسی محدوده تیم یا پروژه برای Manager.
-- کنترل مجوز به‌صورت جداگانه برای مشاهده، ویرایش و حذف.
-- در صورت نداشتن مجوز، پاسخ مناسب مانند `403 Forbidden` یا در موارد لازم `404 Not Found` برگردانده شود.
-
-### Risk 3 — ارتقای سطح دسترسی (Privilege Escalation)
-
-**شرح ریسک:** اگر برنامه نقش کاربر را از داده ارسالی درخواست بپذیرد، ممکن است Member تلاش کند نقش خود را به Manager یا Admin تغییر دهد و به امکانات مدیریتی دسترسی پیدا کند.
-
-**راهکار فنی:**
-- نگهداری نقش کاربر در داده معتبر سمت سرور.
-- استخراج هویت و نقش از نشست یا توکن معتبر و امضاشده.
-- جلوگیری از تغییر فیلد `role` در Endpoint عمومی ویرایش پروفایل.
-- محدود کردن مدیریت نقش‌ها به Admin.
-- بررسی مجوز هر عملیات با Middleware مجزا.
-
-### Risk 4 — ورودی نامعتبر و تزریق داده (Input Validation / Injection)
-
-**شرح ریسک:** دریافت داده‌های نامعتبر یا پردازش ناامن ورودی‌ها می‌تواند باعث خطا، تغییر ناخواسته داده‌ها یا آسیب‌پذیری در لایه‌های برنامه شود.
-
-**راهکار فنی:**
-- اعتبارسنجی نوع، قالب، طول و محدوده تمام ورودی‌ها.
-- تعریف فهرست مجاز فیلدها برای هر درخواست و رد فیلدهای غیرمجاز.
-- اعتبارسنجی شناسه‌ها و مقادیر قابل قبول برای وضعیت وظیفه.
-- در صورت استفاده از پایگاه داده، استفاده از Queryهای پارامتری یا ORM به‌جای ساخت Query با الحاق رشته‌ها.
-- مدیریت امن خطاها و پرهیز از نمایش جزئیات داخلی برنامه به کاربر.
-
-### Risk 5 — افشای اطلاعات و اختلال در سرویس (Information Disclosure / Denial of Service)
-
-**شرح ریسک:** نمایش اطلاعات حساس در پاسخ‌ها یا لاگ‌ها می‌تواند حریم خصوصی کاربران را نقض کند. همچنین ارسال تعداد زیادی درخواست یا درخواست‌های حجیم می‌تواند منابع سرویس را مصرف کند و دسترسی کاربران واقعی را مختل سازد.
-
-**راهکار فنی:**
-- حذف رمز عبور، توکن‌ها و داده‌های حساس از Response و Logها.
-- استفاده از Helmet برای تنظیم هدرهای امنیتی HTTP.
-- اعمال Rate Limiting و محدودیت اندازه بدنه درخواست.
-- ثبت و پایش خطاها و درخواست‌های غیرعادی.
-- نگهداری امن کلیدها و اطلاعات پیکربندی خارج از کد منبع.
-- تهیه نسخه پشتیبان در صورت استفاده از پایگاه داده دائمی.
-
----
-
-## ۴. کنترل‌های امنیتی موجود و موارد نیازمند تکمیل
-
-بر اساس اطلاعات نسخه فعلی پروژه که در بررسی قبلی ثبت شده است:
-
-| کنترل امنیتی | وضعیت گزارش‌شده |
+| Area | Assessment |
 |---|---|
-| اعتبارسنجی ورودی‌ها و فیلدهای مجاز | پیاده‌سازی شده |
-| بررسی قالب UUID | پیاده‌سازی شده |
-| محدودیت اندازه JSON تا 100KB | پیاده‌سازی شده |
-| Rate Limiting با سقف 100 درخواست در 15 دقیقه | پیاده‌سازی شده |
-| استفاده از Helmet | پیاده‌سازی شده |
-| غیرفعال‌سازی هدر X-Powered-By | پیاده‌سازی شده |
-| احراز هویت کاربران | پیاده‌سازی نشده / نیازمند تکمیل |
-| کنترل دسترسی مبتنی بر نقش (RBAC) | پیاده‌سازی نشده / نیازمند تکمیل |
-| بررسی مالکیت منابع برای هر درخواست | نیازمند تکمیل |
-| ذخیره‌سازی دائمی و پشتیبان‌گیری | در نسخه بررسی‌شده، داده‌ها In-Memory هستند |
+| Authentication | Must be enforced before protected operations |
+| Role-based authorization | A server-side RBAC policy is required |
+| Resource ownership | Must be checked for every user/task operation |
+| Input handling | Validate types, formats, lengths, and allowed fields |
+| Availability and persistence | Apply request limits and use durable storage with backups |
 
 ---
 
-## ۵. جمع‌بندی نهایی
+## 1. Role-Based Access Control (RBAC)
 
-در این فعالیت، سطح دسترسی سه نقش Member، Manager و Admin تعریف شد و Endpointهای حساس مربوط به منابع Users و Tasks مورد بررسی قرار گرفتند. همچنین پنج ریسک امنیتی مهم شامل نبود احراز هویت، دسترسی غیرمجاز به منابع، ارتقای سطح دسترسی، ورودی نامعتبر و افشای اطلاعات یا اختلال سرویس شناسایی شدند.
+The access model follows the **Principle of Least Privilege**: each role receives only the permissions required for its responsibilities.
 
-برای کاهش این ریسک‌ها، اجرای کنترل دسترسی در سمت سرور، بررسی مالکیت منابع، اعتبارسنجی ورودی‌ها، محدودسازی درخواست‌ها و محافظت از اطلاعات حساس ضروری است.
+### Permission Matrix
 
-**نتیجه:** امنیت API تنها با احراز هویت تأمین نمی‌شود؛ هر عملیات باید از نظر نقش کاربر، مالکیت منبع و اعتبار داده‌های ورودی نیز بررسی شود.
+| Operation | Admin | Manager | Member | Security Rule |
+|---|:---:|:---:|:---:|---|
+| View all users | ✅ | 🟡 | ❌ | Manager is limited to their assigned scope |
+| View own profile | ✅ | ✅ | ✅ | Users may view their own profile |
+| Create users | ✅ | 🟡 | ❌ | Manager only within an explicitly permitted scope |
+| Edit own profile | ✅ | ✅ | ✅ | Sensitive fields must be protected |
+| Delete user accounts | ✅ | 🟡 | ❌ | Manager requires explicit delegated permission |
+| View all tasks | ✅ | 🟡 | ❌ | Member sees only tasks they are allowed to access |
+| Create tasks | ✅ | ✅ | ✅ | Owner/creator identity is assigned by the server |
+| Edit tasks | ✅ | 🟡 | 🟡 | Manager is scope-limited; Member needs task permission |
+| Delete tasks | ✅ | 🟡 | 🟡 | Ownership and delegated permissions are checked |
+| Change user roles | ✅ | ❌ | ❌ | Only Admin may change roles |
+
+**Legend:** ✅ Allowed · 🟡 Allowed with restrictions · ❌ Denied
+
+### Authorization Rules
+
+1. Authentication identifies the caller; authorization decides what that caller may do.
+2. Enforce permissions on the server for every protected request.
+3. Check both the user's role and the ownership/scope of the requested resource.
+4. Never trust a client-supplied `role`, `ownerId`, or permission field.
+5. Hiding a button in the frontend is not an authorization control.
 
 ---
 
-**پایان فعالیت فصل ۶ — Security Review**  
-**درس مباحث ویژه**
+## 2. Sensitive Endpoint Audit
+
+The following table describes security requirements for the Users and Tasks API resources. The paths are an **assessment model for the project**, not a claim that every route has been independently confirmed in the current source code.
+
+| Method | Endpoint | Risk | Required Security Control |
+|---|---|:---:|---|
+| GET | `/api/users` | High | Restrict to Manager/Admin; return only necessary user fields |
+| GET | `/api/users/:id` | Medium | Verify account ownership or administrative permission |
+| POST | `/api/users` | Medium | Validate registration data; restrict privileged account creation |
+| PUT/PATCH | `/api/users/:id` | High | Check ownership; block unauthorized changes to role and privilege fields |
+| DELETE | `/api/users/:id` | High | Restrict deletion; record administrative actions |
+| GET | `/api/users/:id/tasks` | Medium | Verify access to the requested user's task list |
+| GET | `/api/tasks` | Medium | Filter results on the server according to role and ownership |
+| GET | `/api/tasks/:id` | Medium | Verify permission to read the selected task |
+| POST | `/api/tasks` | Medium | Derive creator/owner from authenticated identity |
+| PUT/PATCH | `/api/tasks/:id` | High | Check task ownership/scope and allowed update fields |
+| DELETE | `/api/tasks/:id` | High | Verify delete permission and log sensitive actions |
+
+### Endpoint Security Checklist
+
+- Authenticate requests before protected business logic runs.
+- Treat an existing or valid ID as different from permission to access that resource.
+- Use field allow-lists to prevent mass assignment.
+- Do not expose passwords, tokens, secrets, or unnecessary internal data in responses.
+- Return an appropriate authorization response, such as `403 Forbidden`, when access is denied.
+
+---
+
+## 3. Security Risks & Mitigations
+
+### Risk 1 — Missing Authentication / Unauthorized Access
+
+**Description:** If the API does not verify the identity of the requester, an unauthorized party may be able to call protected user or task operations.
+
+**Mitigations:**
+- Implement a secure registration and login flow.
+- Use a secure session or a validated access token such as JWT.
+- Verify credentials in authentication middleware before protected routes execute.
+- Use HTTPS in production.
+- Reject requests with missing, invalid, or expired credentials.
+
+### Risk 2 — IDOR / Broken Object Level Authorization
+
+**Description:** A user may change a User or Task identifier in a request and attempt to access another person's resource.
+
+**Mitigations:**
+- Check resource ownership on the server for every read, update, and delete operation.
+- Restrict Member results to resources they are permitted to access.
+- Enforce Manager team/project scope.
+- Test authorization separately for each operation.
+- Deny access when ownership or delegated permission cannot be established.
+
+### Risk 3 — Privilege Escalation
+
+**Description:** If the API accepts a role or privilege value directly from an untrusted request, a Member may attempt to obtain Manager or Admin permissions.
+
+**Mitigations:**
+- Store role assignments in trusted server-side data.
+- Derive the caller's role from a verified session or signed token.
+- Prevent public profile-update endpoints from modifying the `role` field.
+- Allow only Admin to change roles.
+- Apply role checks in server-side middleware or the authorization layer.
+
+### Risk 4 — Input Validation / Injection / Mass Assignment
+
+**Description:** Invalid or unexpected input may cause application errors, unintended data changes, or injection vulnerabilities.
+
+**Mitigations:**
+- Validate input type, format, length, and allowed values.
+- Define an allow-list of accepted fields for each endpoint.
+- Validate identifiers and task status/priority values.
+- Use parameterized database queries or a safe ORM if a database is used.
+- Return safe error messages without exposing internal implementation details.
+
+### Risk 5 — Information Disclosure / Denial of Service / Data Loss
+
+**Description:** Sensitive data in API responses or logs may be exposed. Excessive or oversized requests may consume service resources. In-memory data may also be lost when the process restarts.
+
+**Mitigations:**
+- Exclude passwords, tokens, and secrets from responses and logs.
+- Use security headers, for example through Helmet.
+- Apply rate limiting and request-body size limits.
+- Monitor unusual traffic and application errors.
+- Keep secrets and environment configuration outside source code.
+- Use durable storage and maintain backups when persistent data is required.
+
+---
+
+## 4. Existing Controls and Remaining Work
+
+The table below records the previously reported project controls. These statuses should be confirmed against the current source code before being treated as a verified implementation audit.
+
+| Security Control | Previously Reported Status | Follow-up |
+|---|---|---|
+| Input and allowed-field validation | Reported as implemented | Recheck validation on every route |
+| UUID format validation | Reported as implemented | Confirm all relevant identifiers are checked |
+| JSON body limit (100 KB) | Reported as implemented | Confirm parser configuration |
+| Rate limiting (100 requests / 15 minutes) | Reported as implemented | Review route coverage and production settings |
+| Helmet security headers | Reported as implemented | Confirm middleware configuration |
+| Disable `X-Powered-By` | Reported as implemented | Confirm Express configuration |
+| User authentication | Not confirmed as implemented | Implement and test |
+| Role-based access control | Not confirmed as implemented | Implement and test |
+| Resource ownership checks | Requires verification/completion | Add object-level authorization tests |
+| Persistent database and backups | In-memory storage was previously reported | Confirm current storage and backup strategy |
+
+---
+
+## 5. Recommended Verification Tests
+
+Before considering the API secured, test at least the following cases:
+
+| Test ID | Scenario | Expected Result |
+|---|---|---|
+| SEC-01 | Request a protected endpoint without credentials | Request is rejected |
+| SEC-02 | Member requests another user's private resource | Access is denied |
+| SEC-03 | Member attempts to change their role to Admin | Role change is rejected |
+| SEC-04 | Request contains an unexpected or disallowed field | Field is rejected or safely ignored |
+| SEC-05 | Client exceeds configured request limits | Further requests are limited |
+
+---
+
+## 6. Conclusion
+
+This review defines the access policy for Member, Manager, and Admin, identifies sensitive Users and Tasks operations, and describes five major security risks with corresponding mitigations.
+
+The most important requirements for a safer API are server-side authentication, role-based authorization, resource ownership checks, strict input validation, and protection against excessive requests and data loss.
+
+**Final assessment:** Authentication alone is not sufficient. Every sensitive operation must also verify the caller's role, the requested resource's ownership/scope, and the validity of the submitted data.
+
+---
+
+**Course:** مباحث ویژه  
+**Activity:** Chapter 6 — Security Review
